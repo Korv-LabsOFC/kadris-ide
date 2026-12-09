@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Braces, Command as CommandIcon, FileText, ShieldCheck, X, Save, ExternalLink, Image as ImageIcon } from 'lucide-react'
 import type { AppInfo, Workspace, WorkspaceDocument, WorkspaceEntry } from '../../shared/contracts'
 import { ActivityBar } from './components/ActivityBar'
