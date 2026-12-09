@@ -4,6 +4,11 @@ import type { GitStatus, GitDiff, GitCommitLog, GitBranchInfo, GitStashInfo } fr
 
 const GIT_TIMEOUT_MS = 30_000
 
+function assertNotOption(value: string, name: string): void {
+  if (value.startsWith('-')) throw new Error(`Invalid ${name}: must not start with '-'`)
+}
+
+
 export class GitService {
   readonly #workspaceRoot: string
 
@@ -128,6 +133,7 @@ export class GitService {
   }
 
   async checkout(branch: string, create = false): Promise<void> {
+    assertNotOption(branch, 'branch')
     await this.#run('checkout', create ? ['-b', branch] : [branch])
   }
 
@@ -150,31 +156,39 @@ export class GitService {
   }
 
   async clone(url: string, directory: string, branch?: string): Promise<void> {
-    const args = ['clone', url, directory]
-    if (branch) args.push('--branch', branch)
-    await this.#run('clone', branch ? [url, directory, '--branch', branch] : [url, directory])
+    assertNotOption(url, 'repository URL')
+    assertNotOption(directory, 'directory')
+    if (branch) assertNotOption(branch, 'branch')
+    await this.#run('clone', branch ? ['--branch', branch, '--', url, directory] : ['--', url, directory])
   }
 
   async push(remote = 'origin', branch?: string, force = false): Promise<void> {
-    const args = ['push', remote, branch ?? 'HEAD']
+    assertNotOption(remote, 'remote')
+    if (branch) assertNotOption(branch, 'branch')
+    const args = [remote, branch ?? 'HEAD']
     if (force) args.push('--force')
     await this.#run('push', args)
   }
 
   async pull(remote = 'origin', branch?: string): Promise<void> {
-    const args = ['pull', remote, branch ?? 'HEAD']
-    await this.#run('pull', args)
+    assertNotOption(remote, 'remote')
+    if (branch) assertNotOption(branch, 'branch')
+    await this.#run('pull', [remote, branch ?? 'HEAD'])
   }
 
   async fetch(remote = 'origin'): Promise<void> {
+    assertNotOption(remote, 'remote')
     await this.#run('fetch', [remote])
   }
 
   async remoteAdd(name: string, url: string): Promise<void> {
+    assertNotOption(name, 'remote name')
+    assertNotOption(url, 'repository URL')
     await this.#run('remote', ['add', name, url])
   }
 
   async remoteRemove(name: string): Promise<void> {
+    assertNotOption(name, 'remote name')
     await this.#run('remote', ['remove', name])
   }
 

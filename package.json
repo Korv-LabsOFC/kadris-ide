@@ -60,7 +60,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
-    "test:unit": "vitest run tests/environment-detector.test.ts tests/contracts.test.ts tests/workspace-service.test.ts",
+    "test:unit": "vitest run tests/ai-provider-config-service.test.ts tests/ai-provider-contracts.test.ts tests/android-path-policy.test.ts tests/cli-arguments.test.ts tests/commands.test.ts tests/contracts.test.ts tests/entry-icons.test.ts tests/environment-detector.test.ts tests/git-service.test.ts tests/official-provider-links.test.ts tests/permission-service.test.ts tests/renderer-policy.test.ts tests/search-service.test.ts tests/session-service.test.ts tests/terminal-contracts.test.ts tests/window-state.test.ts tests/workspace-service.test.ts",
     "test:integration": "vitest run tests/local-server.test.ts tests/live-server-service.test.ts",
     "prepack": "npm run typecheck && npm run build:web && npm run build:portable",
     "desktop:rebuild": "electron-builder install-app-deps",
