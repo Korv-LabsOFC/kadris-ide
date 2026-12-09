@@ -22,6 +22,6 @@ The format follows Keep a Changelog. The project intends to use Semantic Version
 - CI, manually gated npm trusted-publishing, and manually gated draft release automation.
 - Architecture, security, packaging, and issue-reporting documentation.
 - Published to npm as `kadris@1.0.0`.
-- GitHub repository: israelmarques1024-dotcom/kadris-ide.
+- GitHub repository: Korv-LabsOFC/kadris-ide.
 - CONTRIBUTING.md, CODE_OF_CONDUCT.md, PR template, issue templates.
 - AppImage (151 MB) and DEB (118 MB) Linux installers under dist/linux-x64/.

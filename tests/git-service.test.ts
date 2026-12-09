@@ -107,4 +107,20 @@ describe('GitService', () => {
     const result = await createGitService(dir)
     expect(result).toBeNull()
   })
+
+  it('pushes to a bare remote and rejects option-like arguments', async () => {
+    const dir = await createRepo()
+    const bare = await mkdtemp(join(tmpdir(), 'kadris-git-bare-'))
+    temporaryPaths.push(bare)
+    const { execFileSync } = await import('node:child_process')
+    execFileSync('git', ['init', '--bare', '--initial-branch=main', bare])
+    const svc = (await createGitService(dir))!
+    await svc.remoteAdd('origin', bare)
+    await svc.push('origin', 'main')
+    const remoteHead = execFileSync('git', ['--git-dir', bare, 'rev-parse', 'main'], { encoding: 'utf8' }).trim()
+    const localHead = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim()
+    expect(remoteHead).toBe(localHead)
+    await expect(svc.push('--upload-pack=touch /tmp/pwned')).rejects.toThrow(/must not start/)
+    await expect(svc.clone('--config=protocol.ext.allow=always', 'x')).rejects.toThrow(/must not start/)
+  })
 })

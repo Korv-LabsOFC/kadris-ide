@@ -28,10 +28,11 @@ export class SearchService {
       const args: string[] = [
         '--json',
         '--max-count', '100',
-        '--max-filesize', '512K',
-        '--smart-case'
+        '--max-filesize', '512K'
       ]
-      if (!input.caseSensitive) args.push('--ignore-case')
+      // Explicit case flag: --smart-case would make a lowercase query
+      // case-insensitive even when the user asked for case sensitivity.
+      args.push(input.caseSensitive ? '--case-sensitive' : '--ignore-case')
       if (input.wholeWord) args.push('--word-regexp')
       if (!input.useRegex) args.push('--fixed-strings')
       if (input.includePattern) args.push('--glob', input.includePattern)

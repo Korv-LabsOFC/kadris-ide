@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { lstat, realpath } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
@@ -37,6 +37,14 @@ import {
 import type { EnvironmentReport } from '../environment/types'
 import { AndroidPathAuthorizationError, createAndroidPathPolicy } from './android-path-policy'
 import { LocalTerminalManager } from './terminal-manager'
+
+
+function tokenMatches(provided: string | null, expected: string): boolean {
+  if (!provided) return false
+  const providedBytes = Buffer.from(provided)
+  const expectedBytes = Buffer.from(expected)
+  return providedBytes.length === expectedBytes.length && timingSafeEqual(providedBytes, expectedBytes)
+}
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024 + 16 * 1024
 const RATE_LIMIT = 240
@@ -239,7 +247,7 @@ export async function startLocalServer(options: LocalServerOptions): Promise<Loc
     if (origin && origin !== expectedOrigin) return { ok: false, status: 403, message: 'Invalid Origin header' }
     const parsed = new URL(request.url ?? '/', expectedOrigin)
     const provided = bearerToken(request) ?? cookieToken(request) ?? parsed.searchParams.get('token')
-    if (requireAuth && provided !== token) return { ok: false, status: 401, message: 'Invalid session token' }
+    if (requireAuth && !tokenMatches(provided, token)) return { ok: false, status: 401, message: 'Invalid session token' }
     return { ok: true, url: parsed }
   }
 
@@ -384,7 +392,7 @@ export async function startLocalServer(options: LocalServerOptions): Promise<Loc
     if (request.method === 'GET' && healthValidation.url.pathname === '/api/health') { writeJson(response, 200, { name: 'Kadris', status: 'ok', version: options.version ?? '0.1.0' }); return }
     const validation = validateRequest(request)
     if (!validation.ok) { writeJson(response, validation.status, { ok: false, error: { code: 'NOT_AUTHORIZED', message: validation.message } }); return }
-    if (validation.url.searchParams.get('token') === token) {
+    if (tokenMatches(validation.url.searchParams.get('token'), token)) {
       response.setHeader('Set-Cookie', `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/`)
     }
     if (validation.url.pathname.startsWith('/api/')) { await handleApi(request, response, validation.url); return }
