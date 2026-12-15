@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -42,6 +42,31 @@ describe('WorkspaceService', () => {
     await service.setRoot(root)
 
     await expect(service.listDirectory('outside')).rejects.toThrow('escapes workspace')
+  })
+
+  it('rejects creating a file through a symbolic link outside the workspace', async () => {
+    const root = await temporaryDirectory('kadris-workspace-')
+    const outside = await temporaryDirectory('kadris-outside-')
+    const outsideFile = join(outside, 'protected.txt')
+    await writeFile(outsideFile, 'original')
+    await symlink(outsideFile, join(root, 'link.txt'))
+    const service = new WorkspaceService()
+    await service.setRoot(root)
+
+    await expect(service.createFile('link.txt', 'overwritten')).rejects.toThrow('Symbolic link escapes workspace')
+    await expect(readFile(outsideFile, 'utf-8')).resolves.toBe('original')
+  })
+
+  it('allows creating content through a symbolic link that stays inside the workspace', async () => {
+    const root = await temporaryDirectory('kadris-workspace-')
+    const target = join(root, 'target.txt')
+    await writeFile(target, 'original')
+    await symlink(target, join(root, 'link.txt'))
+    const service = new WorkspaceService()
+    await service.setRoot(root)
+
+    await expect(service.createFile('link.txt', 'updated')).resolves.toMatchObject({ kind: 'file', name: 'link.txt' })
+    await expect(readFile(target, 'utf-8')).resolves.toBe('updated')
   })
 
   it('revokes workspace access when its owner reloads or closes', async () => {
