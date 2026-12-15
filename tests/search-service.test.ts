@@ -83,6 +83,22 @@ describe('SearchService', () => {
     expect(result.results[0]!.lineContent).toContain('123')
   })
 
+  it('reports the full regex match range when ripgrep is unavailable', async () => {
+    const dir = await createWorkspace({ 'test.txt': 'aaa' })
+    const svc = new SearchService(dir)
+    const originalPath = process.env.PATH
+    const missingPath = await mkdtemp(join(tmpdir(), 'kadris-no-rg-'))
+    temporaryPaths.push(missingPath)
+    process.env.PATH = missingPath
+    try {
+      const result = await svc.search(searchInput({ query: 'a+', useRegex: true }))
+      expect(result.results[0]).toMatchObject({ matchStart: 0, matchEnd: 3 })
+    } finally {
+      if (originalPath === undefined) delete process.env.PATH
+      else process.env.PATH = originalPath
+    }
+  })
+
   it('excludes node_modules by default', async () => {
     const dir = await createWorkspace({
       'test.txt': 'searchable',
