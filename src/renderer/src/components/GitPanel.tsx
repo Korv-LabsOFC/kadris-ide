@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { GitBranch, Plus, RotateCcw, SquareArrowUp } from 'lucide-react'
 import type { GitStatus, GitCommitLog, GitBranchInfo } from '../../../shared/git-contracts'
 import { usePlatformBridge } from '../platform/PlatformBridgeContext'
+import { refreshGitPanel } from './git-panel-refresh'
 
 export function GitPanel() {
   const bridge = usePlatformBridge()
@@ -13,24 +14,13 @@ export function GitPanel() {
   const [loading, setLoading] = useState(false)
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set())
 
-  const refresh = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const isRepo = await bridge.git.isRepo()
-      if (!isRepo.ok) { setError(isRepo.error.message); return }
-      if (!isRepo.value) { setStatus(null); setCommits(null); setBranches(null); return }
-      const [s, c, b] = await Promise.all([
-        bridge.git.status(),
-        bridge.git.log(),
-        bridge.git.branch()
-      ])
-      if (s.ok) setStatus(s.value)
-      if (c.ok) setCommits(c.value)
-      if (b.ok) setBranches(b.value)
-    } catch { setError('Failed to load git status') }
-    setLoading(false)
-  }, [bridge])
+  const refresh = useCallback(() => refreshGitPanel(bridge.git, {
+    setLoading,
+    setError,
+    setStatus,
+    setCommits,
+    setBranches
+  }), [bridge])
 
   useEffect(() => { void refresh() }, [refresh])
 
