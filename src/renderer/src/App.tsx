@@ -14,6 +14,7 @@ import { PermissionModal } from './components/PermissionModal'
 import ImageViewer from './components/ImageViewer'
 import type { Command, ViewId } from './commands'
 import { usePlatformBridge } from './platform/PlatformBridgeContext'
+import { findSessionFile } from './session-restore'
 
 const MonacoEditor = lazy(async () => import('./components/MonacoEditor'))
 
@@ -79,7 +80,7 @@ export function App() {
         if (session.ok && session.value) {
           const tab = session.value.activeTab
           if (tab && listed.ok) {
-            const match = listed.value.find((e) => e.relativePath === tab)
+            const match = await findSessionFile(tab, listed.value, (relativePath) => bridge.workspace.listDirectory({ relativePath }))
             if (match) setTimeout(() => { void openDocument(match) }, 500)
           }
         }
