@@ -116,7 +116,8 @@ export class SearchService {
               const searchIn = input.caseSensitive ? lineContent : lineContent.toLowerCase()
               let idx = 0
               while (idx < lineContent.length) {
-                const found = input.useRegex ? SearchService.#matchRegex(searchIn, query, idx) : SearchService.#matchSimple(searchIn, query, idx, input.wholeWord)
+                const regexMatch = input.useRegex ? SearchService.#matchRegex(searchIn, query, idx) : null
+                const found = input.useRegex ? (regexMatch?.index ?? -1) : SearchService.#matchSimple(searchIn, query, idx, input.wholeWord)
                 if (found === -1) break
                 results.push({
                   path: relative(this.#workspaceRoot, fullPath),
@@ -124,7 +125,7 @@ export class SearchService {
                   column: input.useRegex ? found : (input.caseSensitive ? lineContent.indexOf(query, idx) : lineContent.toLowerCase().indexOf(query.toLowerCase(), idx)),
                   lineContent,
                   matchStart: found,
-                  matchEnd: found + query.length
+                  matchEnd: found + (input.useRegex ? (regexMatch?.[0].length ?? 0) : query.length)
                 })
                 idx = found + 1
                 if (results.length >= input.maxResults) break
@@ -149,12 +150,11 @@ export class SearchService {
     return isWord ? idx : SearchService.#matchSimple(text, query, idx + 1, wholeWord)
   }
 
-  static #matchRegex(text: string, pattern: string, start: number): number {
+  static #matchRegex(text: string, pattern: string, start: number): RegExpExecArray | null {
     try {
       const regex = new RegExp(pattern, 'g')
       regex.lastIndex = start
-      const match = regex.exec(text)
-      return match ? match.index : -1
-    } catch { return -1 }
+      return regex.exec(text)
+    } catch { return null }
   }
 }
