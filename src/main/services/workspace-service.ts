@@ -76,6 +76,19 @@ export class WorkspaceService {
     const { parentCanonical, childName } = await this.#resolveParentDirectory(relativePath)
     await mkdir(parentCanonical, { recursive: true })
     const targetPath = resolve(parentCanonical, childName)
+    let existingTarget: Awaited<ReturnType<typeof lstat>> | null = null
+    try {
+      existingTarget = await lstat(targetPath)
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error
+    }
+    if (existingTarget?.isSymbolicLink()) {
+      const canonicalTarget = await realpath(targetPath)
+      const targetRelation = relative(root, canonicalTarget)
+      if (targetRelation.startsWith(`..${sep}`) || targetRelation === '..') {
+        throw new Error('Symbolic link escapes workspace')
+      }
+    }
     await writeFile(targetPath, content, 'utf-8')
     return { name: childName, relativePath: relative(root, targetPath), kind: 'file' }
   }
