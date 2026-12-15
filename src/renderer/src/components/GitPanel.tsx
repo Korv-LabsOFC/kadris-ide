@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { GitBranch, Plus, RotateCcw, SquareArrowUp } from 'lucide-react'
 import type { GitStatus, GitCommitLog, GitBranchInfo } from '../../../shared/git-contracts'
 import { usePlatformBridge } from '../platform/PlatformBridgeContext'
+import { getSelectedUnstagedFiles } from './git-panel-stage-selection'
 
 export function GitPanel() {
   const bridge = usePlatformBridge()
@@ -12,6 +13,7 @@ export function GitPanel() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set())
+  const selectedUnstagedFiles = status ? getSelectedUnstagedFiles(status.files, selectedFiles) : []
 
   const refresh = useCallback(async () => {
     setLoading(true)
@@ -38,6 +40,16 @@ export function GitPanel() {
     const result = await bridge.git.add({ files: [file] })
     if (!result.ok) setError(result.error.message)
     else void refresh()
+  }
+
+  async function handleStageSelected(): Promise<void> {
+    if (selectedUnstagedFiles.length === 0) return
+    const result = await bridge.git.add({ files: selectedUnstagedFiles })
+    if (!result.ok) setError(result.error.message)
+    else {
+      setSelectedFiles(new Set())
+      void refresh()
+    }
   }
 
   async function handleStageAll(): Promise<void> {
@@ -98,6 +110,7 @@ export function GitPanel() {
         {!file.staged && <button type="button" style={{ border: 'none', background: 'transparent', color: '#8c929e', cursor: 'pointer', padding: 0 }} title="Stage" onClick={() => { void handleStage(file.path) }}><Plus size={12} /></button>}
       </label>)}
     </div>
+    {selectedUnstagedFiles.length > 0 && <button type="button" style={{ margin: '4px 8px', border: 'none', background: 'transparent', color: '#8c929e', cursor: 'pointer', fontSize: 10 }} onClick={() => { void handleStageSelected() }} disabled={loading}>Stage Selected ({selectedUnstagedFiles.length})</button>}
     <div style={{ padding: '4px 8px', borderTop: '1px solid #252830' }}>
       <div style={{ display: 'flex', gap: 4 }}>
         <input type="text" value={commitMessage} onChange={(e) => setCommitMessage(e.target.value)} placeholder="Commit message" style={{ flex: 1, height: 24, background: '#1e2028', color: '#c8cad0', border: '1px solid #373b45', borderRadius: 2, padding: '0 6px', fontSize: 11 }} onKeyDown={(e) => { if (e.key === 'Enter') void handleCommit() }} />
