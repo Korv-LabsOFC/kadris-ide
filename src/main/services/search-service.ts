@@ -92,13 +92,13 @@ export class SearchService {
     const excludeDirs = new Set(['node_modules', '.git', 'out', 'dist', 'coverage', '.cache'])
 
     const walkDir = async (dirPath: string): Promise<void> => {
-      if (results.length >= input.maxResults) return
+      if (results.length > input.maxResults) return
       let dir
       try {
         dir = await opendir(dirPath)
       } catch { return }
       for await (const entry of dir) {
-        if (results.length >= input.maxResults) return
+        if (results.length > input.maxResults) return
         if (excludeDirs.has(entry.name) || entry.name.startsWith('.')) continue
         const fullPath = join(dirPath, entry.name)
         if (entry.isDirectory()) {
@@ -128,7 +128,7 @@ export class SearchService {
                   matchEnd: found + (input.useRegex ? (regexMatch?.[0].length ?? 0) : query.length)
                 })
                 idx = found + 1
-                if (results.length >= input.maxResults) break
+                if (results.length > input.maxResults) break
               }
             }
           } catch { /* binary or unreadable */ }
@@ -137,7 +137,11 @@ export class SearchService {
     }
 
     await walkDir(input.path ? join(this.#workspaceRoot, input.path) : this.#workspaceRoot)
-    return { results, totalMatches: results.length, truncated: results.length >= input.maxResults }
+    return {
+      results: results.slice(0, input.maxResults),
+      totalMatches: Math.min(results.length, input.maxResults),
+      truncated: results.length > input.maxResults
+    }
   }
 
   static #matchSimple(text: string, query: string, start: number, wholeWord: boolean): number {
