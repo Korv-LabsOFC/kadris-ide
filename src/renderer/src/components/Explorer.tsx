@@ -153,6 +153,26 @@ export function Explorer({ workspace, entries, loading, error, treeVersion, acti
     closeContextMenu()
   }
 
+  function renderCreateInput(depth: number): React.ReactNode {
+    if (!creating) return null
+    return <div style={{ paddingLeft: `${8 + depth * 14}px`, display: 'flex', alignItems: 'center', gap: 4 }}>
+      <EntryIcon entry={{ name: '', kind: creating.kind === 'folder' ? 'directory' : 'file' }} />
+      <input
+        type="text"
+        value={createValue}
+        autoFocus
+        placeholder={creating.kind === 'folder' ? 'New folder' : 'New file'}
+        onChange={(e) => setCreateValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') handleCreate()
+          else if (e.key === 'Escape') { setCreating(null); setCreateValue('') }
+        }}
+        onBlur={() => { if (createValue.trim()) handleCreate(); else { setCreating(null); setCreateValue('') } }}
+        style={{ background: '#1e2028', color: '#c8cad0', border: '1px solid #5294e2', borderRadius: 2, padding: '1px 4px', fontSize: 'inherit', fontFamily: 'inherit', outline: 'none', flex: 1 }}
+      />
+    </div>
+  }
+
   function renderEntries(items: WorkspaceEntry[], depth: number): React.ReactNode {
     return items.map((entry) => {
       const isDirectory = entry.kind === 'directory'
@@ -188,22 +208,7 @@ export function Explorer({ workspace, entries, loading, error, treeVersion, acti
             />
           </span> : <span title={entry.name}>{entry.name}</span>}
         </button>
-        {creating && creating.parentPath === entry.relativePath && <div style={{ paddingLeft: `${8 + (depth + 1) * 14}px`, display: 'flex', alignItems: 'center', gap: 4 }}>
-          <EntryIcon entry={{ name: '', kind: creating.kind === 'folder' ? 'directory' : 'file' }} />
-          <input
-            type="text"
-            value={createValue}
-            autoFocus
-            placeholder={creating.kind === 'folder' ? 'New folder' : 'New file'}
-            onChange={(e) => setCreateValue(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleCreate()
-              else if (e.key === 'Escape') { setCreating(null); setCreateValue('') }
-            }}
-            onBlur={() => { if (createValue.trim()) handleCreate(); else { setCreating(null); setCreateValue('') } }}
-            style={{ background: '#1e2028', color: '#c8cad0', border: '1px solid #5294e2', borderRadius: 2, padding: '1px 4px', fontSize: 'inherit', fontFamily: 'inherit', outline: 'none', flex: 1 }}
-          />
-        </div>}
+        {creating?.parentPath === entry.relativePath && renderCreateInput(depth + 1)}
         {isDirectory && isExpanded && childState?.status === 'loading' && <div className="tree-state" style={{ paddingLeft: `${31 + depth * 14}px` }}>Loading...</div>}
         {isDirectory && isExpanded && childState?.status === 'error' && <button type="button" className="tree-state tree-error" style={{ paddingLeft: `${31 + depth * 14}px` }} onClick={() => { void loadDirectory(entry) }}>{childState.error} Retry</button>}
         {isDirectory && isExpanded && childState?.status === 'loaded' && (childState.entries.length === 0 ? <div className="tree-state" style={{ paddingLeft: `${31 + depth * 14}px` }}>Empty folder</div> : renderEntries(childState.entries, depth + 1))}
@@ -221,6 +226,7 @@ export function Explorer({ workspace, entries, loading, error, treeVersion, acti
         title={workspace.path}
         onContextMenu={(e) => canCreate && handleContextMenu(e, null)}
       ><ChevronRight size={14} aria-hidden="true" />{workspace.name}</div>
+      {creating?.parentPath === '' && renderCreateInput(1)}
       {loading ? <p className="state-message" role="status">Loading workspace...</p> : error ? <p className="state-message error" role="alert">{error}</p> : <div className="file-list" role="tree">{renderEntries(entries, 0)}</div>}
     </>}
     {contextMenu && <div
