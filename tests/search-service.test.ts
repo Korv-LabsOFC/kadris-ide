@@ -31,6 +31,19 @@ function searchInput(overrides: Partial<SearchInput>): SearchInput {
   }
 }
 
+async function withoutRipgrep<T>(run: () => Promise<T>): Promise<T> {
+  const originalPath = process.env.PATH
+  const missingPath = await mkdtemp(join(tmpdir(), 'kadris-no-rg-'))
+  temporaryPaths.push(missingPath)
+  process.env.PATH = missingPath
+  try {
+    return await run()
+  } finally {
+    if (originalPath === undefined) delete process.env.PATH
+    else process.env.PATH = originalPath
+  }
+}
+
 describe('SearchService', () => {
   it('finds a simple string match', async () => {
     const dir = await createWorkspace({ 'test.txt': 'hello world' })
@@ -86,17 +99,30 @@ describe('SearchService', () => {
   it('reports the full regex match range when ripgrep is unavailable', async () => {
     const dir = await createWorkspace({ 'test.txt': 'aaa' })
     const svc = new SearchService(dir)
-    const originalPath = process.env.PATH
-    const missingPath = await mkdtemp(join(tmpdir(), 'kadris-no-rg-'))
-    temporaryPaths.push(missingPath)
-    process.env.PATH = missingPath
-    try {
+    await withoutRipgrep(async () => {
       const result = await svc.search(searchInput({ query: 'a+', useRegex: true }))
       expect(result.results[0]).toMatchObject({ matchStart: 0, matchEnd: 3 })
-    } finally {
-      if (originalPath === undefined) delete process.env.PATH
-      else process.env.PATH = originalPath
-    }
+    })
+  })
+
+  it('does not mark fallback results truncated when the result count equals the limit', async () => {
+    const dir = await createWorkspace({ 'test.txt': 'match' })
+    const svc = new SearchService(dir)
+    await withoutRipgrep(async () => {
+      const result = await svc.search(searchInput({ query: 'match', maxResults: 1 }))
+      expect(result.results).toHaveLength(1)
+      expect(result.truncated).toBe(false)
+    })
+  })
+
+  it('marks fallback results truncated when another result exceeds the limit', async () => {
+    const dir = await createWorkspace({ 'a.txt': 'match', 'b.txt': 'match' })
+    const svc = new SearchService(dir)
+    await withoutRipgrep(async () => {
+      const result = await svc.search(searchInput({ query: 'match', maxResults: 1 }))
+      expect(result.results).toHaveLength(1)
+      expect(result.truncated).toBe(true)
+    })
   })
 
   it('excludes node_modules by default', async () => {
