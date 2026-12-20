@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -42,6 +42,76 @@ describe('WorkspaceService', () => {
     await service.setRoot(root)
 
     await expect(service.listDirectory('outside')).rejects.toThrow('escapes workspace')
+  })
+
+  it('deletes an in-workspace symbolic link without deleting its target', async () => {
+    const root = await temporaryDirectory('kadris-workspace-')
+    await writeFile(join(root, 'target.txt'), 'keep me')
+    await symlink('target.txt', join(root, 'target-link.txt'))
+    const service = new WorkspaceService()
+    await service.setRoot(root)
+
+    await service.deleteEntry('target-link.txt')
+
+    await expect(service.readFile('target.txt')).resolves.toMatchObject({ content: 'keep me' })
+    await expect(service.listDirectory('')).resolves.toHaveLength(1)
+  })
+
+  it('deletes an escaping symbolic link without touching its external target', async () => {
+    const root = await temporaryDirectory('kadris-workspace-')
+    const outside = await temporaryDirectory('kadris-outside-')
+    await writeFile(join(outside, 'keep.txt'), 'keep outside')
+    await symlink(join(outside, 'keep.txt'), join(root, 'outside-link.txt'))
+    const service = new WorkspaceService()
+    await service.setRoot(root)
+
+    await service.deleteEntry('outside-link.txt')
+
+    await expect(service.listDirectory('')).resolves.toHaveLength(0)
+    await expect(readFile(join(outside, 'keep.txt'), 'utf-8')).resolves.toBe('keep outside')
+  })
+
+  it('deletes dangling and directory links without deleting a directory target', async () => {
+    const root = await temporaryDirectory('kadris-workspace-')
+    await mkdir(join(root, 'folder'))
+    await writeFile(join(root, 'folder', 'keep.txt'), 'keep folder')
+    await symlink('folder', join(root, 'folder-link'), 'dir')
+    await symlink('missing', join(root, 'dangling-link'))
+    const service = new WorkspaceService()
+    await service.setRoot(root)
+
+    await service.deleteEntry('folder-link')
+    await service.deleteEntry('dangling-link')
+
+    await expect(service.readFile(join('folder', 'keep.txt'))).resolves.toMatchObject({ content: 'keep folder' })
+    await expect(service.listDirectory('')).resolves.toMatchObject([{ name: 'folder', kind: 'directory' }])
+  })
+
+  it('rejects deletion through a parent symlink outside the workspace', async () => {
+    const root = await temporaryDirectory('kadris-workspace-')
+    const outside = await temporaryDirectory('kadris-outside-')
+    await writeFile(join(outside, 'keep.txt'), 'keep outside')
+    await symlink(outside, join(root, 'outside'), 'dir')
+    const service = new WorkspaceService()
+    await service.setRoot(root)
+
+    await expect(service.deleteEntry(join('outside', 'keep.txt'))).rejects.toThrow('escapes workspace')
+    await expect(service.deleteEntry('../keep.txt')).rejects.toThrow('escapes workspace')
+    await expect(service.deleteEntry('')).rejects.toThrow('escapes workspace')
+    await expect(readFile(join(outside, 'keep.txt'), 'utf-8')).resolves.toBe('keep outside')
+  })
+
+  it('deletes regular files and empty directories', async () => {
+    const root = await temporaryDirectory('kadris-workspace-')
+    await mkdir(join(root, 'empty'))
+    await writeFile(join(root, 'remove.txt'), 'remove')
+    const service = new WorkspaceService()
+    await service.setRoot(root)
+
+    await service.deleteEntry('remove.txt')
+    await service.deleteEntry('empty')
+
+    await expect(service.listDirectory('')).resolves.toHaveLength(0)
   })
 
   it('revokes workspace access when its owner reloads or closes', async () => {

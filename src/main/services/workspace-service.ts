@@ -111,12 +111,13 @@ export class WorkspaceService {
   }
 
   async deleteEntry(relativePath: string): Promise<void> {
-    const canonical = await this.#resolveWithinRoot(relativePath)
-    const metadata = await lstat(canonical)
+    const { parentCanonical, childName } = await this.#resolveParentDirectory(relativePath)
+    const entryPath = resolve(parentCanonical, childName)
+    const metadata = await lstat(entryPath)
     if (metadata.isDirectory()) {
-      await rmdir(canonical)
+      await rmdir(entryPath)
     } else {
-      await unlink(canonical)
+      await unlink(entryPath)
     }
   }
 
