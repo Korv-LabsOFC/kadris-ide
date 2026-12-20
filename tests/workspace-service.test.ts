@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -42,6 +42,24 @@ describe('WorkspaceService', () => {
     await service.setRoot(root)
 
     await expect(service.listDirectory('outside')).rejects.toThrow('escapes workspace')
+  })
+
+  it('renames a symbolic link without moving its target', async () => {
+    const root = await temporaryDirectory('kadris-workspace-')
+    const targetPath = join(root, 'target.txt')
+    const originalLinkPath = join(root, 'target-link.txt')
+    const renamedLinkPath = join(root, 'renamed-link.txt')
+    await writeFile(targetPath, 'target content')
+    await symlink('target.txt', originalLinkPath)
+    const service = new WorkspaceService()
+    await service.setRoot(root)
+
+    const entry = await service.renameEntry('target-link.txt', 'renamed-link.txt')
+
+    expect(entry.kind).toBe('symbolic-link')
+    expect(await readlink(renamedLinkPath)).toBe('target.txt')
+    expect(await readFile(targetPath, 'utf8')).toBe('target content')
+    await expect(lstat(originalLinkPath)).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
   it('revokes workspace access when its owner reloads or closes', async () => {

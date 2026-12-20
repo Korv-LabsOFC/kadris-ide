@@ -98,7 +98,8 @@ export class WorkspaceService {
 
   async renameEntry(oldPath: string, newPath: string): Promise<WorkspaceEntry> {
     const root = this.#requireRoot()
-    const oldCanonical = await this.#resolveWithinRoot(oldPath)
+    const { parentCanonical: oldParentCanonical, childName: oldChildName } = await this.#resolveParentDirectory(oldPath)
+    const oldCanonical = resolve(oldParentCanonical, oldChildName)
     const { parentCanonical, childName } = await this.#resolveParentDirectory(newPath)
     const newCanonical = resolve(parentCanonical, childName)
     await rename(oldCanonical, newCanonical)
@@ -106,7 +107,7 @@ export class WorkspaceService {
     return {
       name: basename(newCanonical),
       relativePath: relative(root, newCanonical),
-      kind: metadata.isDirectory() ? 'directory' : 'file'
+      kind: metadata.isSymbolicLink() ? 'symbolic-link' : metadata.isDirectory() ? 'directory' : 'file'
     }
   }
 
