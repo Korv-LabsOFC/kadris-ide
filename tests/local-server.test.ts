@@ -52,9 +52,9 @@ async function start(): Promise<LocalServerHandle> {
   return server
 }
 
-function rawRequest(server: LocalServerHandle, headers: Record<string, string>): Promise<number> {
+function rawRequest(server: LocalServerHandle, headers: Record<string, string>, path = '/api/app'): Promise<number> {
   return new Promise((resolvePromise, reject) => {
-    const req = request({ hostname: server.host, port: server.port, path: '/api/app', headers }, (response) => {
+    const req = request({ hostname: server.host, port: server.port, path, headers }, (response) => {
       response.resume()
       response.on('end', () => resolvePromise(response.statusCode ?? 0))
     })
@@ -96,6 +96,23 @@ describe('secure local server', () => {
       method: 'POST', headers, body: JSON.stringify({ relativePath: 'index.ts', content: 'x'.repeat(2 * 1024 * 1024 + 20_000) })
     })
     expect(oversized.status).toBe(413)
+  })
+
+  it('rejects malformed file and preview paths without stopping the server', async () => {
+    const server = await start()
+    const origin = `http://${server.host}:${server.port}`
+    const headers = { Authorization: `Bearer ${server.token}` }
+
+    expect(await rawRequest(server, headers, '/%ZZ')).toBe(400)
+
+    const preview = await fetch(`${origin}/api/live-server/start`, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filePath: 'index.ts' })
+    })
+    expect(preview.status).toBe(200)
+    expect(await rawRequest(server, headers, '/preview/%ZZ')).toBe(400)
+    expect((await fetch(`${origin}/api/health`)).status).toBe(200)
   })
 
   it('initializes Git for a workspace that is not yet a repository', async () => {

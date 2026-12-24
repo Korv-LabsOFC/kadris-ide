@@ -398,7 +398,13 @@ export async function startLocalServer(options: LocalServerOptions): Promise<Loc
     if (validation.url.pathname.startsWith('/api/')) { await handleApi(request, response, validation.url); return }
     if (validation.url.pathname.startsWith('/preview/')) {
       if (!previewFile || !previewDirectory) { writeJson(response, 404, { ok: false, error: { code: 'NOT_FOUND', message: 'Preview is not running' } }); return }
-      const suffix = decodeURIComponent(validation.url.pathname.slice('/preview/'.length))
+      let suffix: string
+      try {
+        suffix = decodeURIComponent(validation.url.pathname.slice('/preview/'.length))
+      } catch {
+        writeJson(response, 400, { ok: false, error: { code: 'INVALID_INPUT', message: 'Malformed URL path' } })
+        return
+      }
       const requested = suffix ? resolve(previewDirectory, suffix) : previewFile
       try {
         const canonical = await realpath(requested)
@@ -408,7 +414,13 @@ export async function startLocalServer(options: LocalServerOptions): Promise<Loc
       return
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') { writeJson(response, 405, { ok: false, error: { code: 'INVALID_INPUT', message: 'Method not allowed' } }); return }
-    const relativeRequest = decodeURIComponent(validation.url.pathname).replace(/^\/+/, '')
+    let relativeRequest: string
+    try {
+      relativeRequest = decodeURIComponent(validation.url.pathname).replace(/^\/+/, '')
+    } catch {
+      writeJson(response, 400, { ok: false, error: { code: 'INVALID_INPUT', message: 'Malformed URL path' } })
+      return
+    }
     const requested = resolve(webRoot, relativeRequest || 'index.html')
     try {
       const canonical = await realpath(requested)
