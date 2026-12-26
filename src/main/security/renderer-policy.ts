@@ -35,7 +35,7 @@ export function isAllowedRendererUrl(candidate: string, target: RendererTarget):
     const expected = new URL(target.url)
     if (actual.username || actual.password) return false
     if (!target.development) {
-      if (actual.protocol !== expected.protocol || actual.pathname !== expected.pathname || actual.hash) return false
+      if (actual.protocol !== expected.protocol || actual.host !== expected.host || actual.pathname !== expected.pathname || actual.hash) return false
       return [...actual.searchParams.keys()].every((key) => key === 'autoOpen')
     }
     return actual.origin === expected.origin && actual.pathname === expected.pathname

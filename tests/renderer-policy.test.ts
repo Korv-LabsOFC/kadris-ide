@@ -13,6 +13,7 @@ describe('renderer URL policy', () => {
     const production = createRendererTarget(true, 'http://localhost:5173/', '/opt/kadris/index.html')
     expect(isAllowedRendererUrl('http://localhost:5173@attacker.example/', development)).toBe(false)
     expect(isAllowedRendererUrl('file:///tmp/untrusted.html', production)).toBe(false)
+    expect(isAllowedRendererUrl('file://attacker.example/opt/kadris/index.html', production)).toBe(false)
     expect(production.csp).not.toContain('ws://')
     expect(isAllowedRendererUrl('file:///opt/kadris/index.html?autoOpen=%7B%7D', production)).toBe(true)
     expect(isAllowedRendererUrl('file:///opt/kadris/index.html?unsafe=true', production)).toBe(false)
