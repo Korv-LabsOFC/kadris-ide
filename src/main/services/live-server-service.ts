@@ -22,6 +22,7 @@ export class LiveServerService {
   #server: Server | null = null
   #port: number = 0
   #filePath: string | null = null
+  #startGeneration = 0
 
   getStatus(): { running: boolean; url: string | null; filePath: string | null } {
     return {
@@ -32,13 +33,18 @@ export class LiveServerService {
   }
 
   async start(filePath: string, directory: string): Promise<void> {
-    this.stop()
+    const generation = ++this.#startGeneration
+    this.#stopServer()
     const canonicalDirectory = await realpath(directory)
+    this.#assertCurrentStart(generation)
     const canonicalFile = await realpath(resolve(canonicalDirectory, filePath))
+    this.#assertCurrentStart(generation)
     const initialRelation = relative(canonicalDirectory, canonicalFile)
     if (initialRelation === '..' || initialRelation.startsWith(`..${sep}`)) throw new Error('Path escapes workspace')
-    if (!(await lstat(canonicalFile)).isFile()) throw new Error('The selected path is not a regular file')
-    this.#filePath = relative(canonicalDirectory, canonicalFile)
+    const fileStat = await lstat(canonicalFile)
+    this.#assertCurrentStart(generation)
+    if (!fileStat.isFile()) throw new Error('The selected path is not a regular file')
+    const relativeFilePath = relative(canonicalDirectory, canonicalFile)
 
     return new Promise((resolvePromise, reject) => {
       const handleRequest = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
@@ -94,17 +100,27 @@ export class LiveServerService {
       })
 
       server.listen(0, '127.0.0.1', () => {
+        if (generation !== this.#startGeneration) {
+          server.close()
+          reject(new Error('Live server start was cancelled'))
+          return
+        }
         const addr = server.address()
         if (typeof addr === 'object' && addr) {
           this.#port = addr.port
           this.#server = server
+          this.#filePath = relativeFilePath
           resolvePromise()
         } else {
+          server.close()
           reject(new Error('Failed to start server'))
         }
       })
 
-      server.on('error', reject)
+      server.on('error', (error) => {
+        if (this.#server === server) this.#stopServer()
+        reject(error)
+      })
     })
   }
 
@@ -114,15 +130,22 @@ export class LiveServerService {
   }
 
   stop(): void {
-    if (this.#server) {
-      this.#server.close()
-      this.#server = null
-      this.#port = 0
-      this.#filePath = null
-    }
+    this.#startGeneration++
+    this.#stopServer()
   }
 
   destroy(): void {
     this.stop()
+  }
+
+  #assertCurrentStart(generation: number): void {
+    if (generation !== this.#startGeneration) throw new Error('Live server start was cancelled')
+  }
+
+  #stopServer(): void {
+    if (this.#server) this.#server.close()
+    this.#server = null
+    this.#port = 0
+    this.#filePath = null
   }
 }
