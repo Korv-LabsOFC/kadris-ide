@@ -89,6 +89,7 @@ export class CodexService {
   }
 
   async cancelLogin(loginId: string): Promise<void> {
+    if (loginId !== this.#loginId) return
     if (this.#loginTimeout) {
       clearTimeout(this.#loginTimeout)
       this.#loginTimeout = null
