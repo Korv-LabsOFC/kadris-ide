@@ -67,6 +67,23 @@ describe('PermissionService', () => {
     vi.useRealTimers()
   })
 
+  it('ignores stale decisions after a request times out', async () => {
+    vi.useFakeTimers()
+    try {
+      const svc = new PermissionService()
+      const promise = svc.requestPermission(request({ action: 'git.push', description: 'Push to remote' }))
+      const requestId = svc.getPendingRequests()[0]!.id
+
+      await vi.advanceTimersByTimeAsync(120_000)
+      await expect(promise).resolves.toBe(false)
+      svc.resolvePermission({ id: requestId, approved: true, remember: false })
+
+      expect(svc.getHistory()).toEqual({ approved: [], denied: ['git.push'] })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('tracks history of approved and denied actions', async () => {
     const svc = new PermissionService()
     const p1 = svc.requestPermission(request({ action: 'git.push', description: 'Push' }))
