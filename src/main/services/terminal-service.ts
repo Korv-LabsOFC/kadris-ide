@@ -12,6 +12,7 @@ interface TerminalSession {
 
 export class TerminalService {
   #session: TerminalSession | null = null
+  #creationGeneration = 0
 
   constructor(
     private readonly workspaceService: WorkspaceService,
@@ -20,8 +21,10 @@ export class TerminalService {
   ) {}
 
   async create(input: TerminalCreateInput): Promise<TerminalInfo> {
-    this.closeAll()
+    const generation = ++this.#creationGeneration
+    this.#closeActiveSession()
     const shell = await detectShell()
+    if (generation !== this.#creationGeneration) throw new Error('Terminal session creation was superseded')
     const environment = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
     environment.TERM = 'xterm-256color'
     environment.COLORTERM = 'truecolor'
@@ -61,6 +64,11 @@ export class TerminalService {
   }
 
   closeAll(): void {
+    this.#creationGeneration++
+    this.#closeActiveSession()
+  }
+
+  #closeActiveSession(): void {
     if (this.#session) this.#closeSession(this.#session)
   }
 
