@@ -14,7 +14,7 @@ import { PermissionModal } from './components/PermissionModal'
 import ImageViewer from './components/ImageViewer'
 import type { Command, ViewId } from './commands'
 import { usePlatformBridge } from './platform/PlatformBridgeContext'
-import { findSessionFile } from './session-restore'
+import { scheduleSessionFileRestore } from './session-restore'
 
 const MonacoEditor = lazy(async () => import('./components/MonacoEditor'))
 
@@ -46,15 +46,22 @@ export function App() {
   const [binaryData, setBinaryData] = useState<{ dataUrl: string } | null>(null)
   const operationId = useRef(0)
   const documentOperationId = useRef(0)
+  const sessionRestoreOperationId = useRef(0)
   const openingWorkspace = useRef(false)
 
   useEffect(() => {
+    const currentRestoreOperation = ++sessionRestoreOperationId.current
+    const currentDocumentOperation = documentOperationId.current
+    const isCurrent = () => currentRestoreOperation === sessionRestoreOperationId.current
+      && currentDocumentOperation === documentOperationId.current
+
     void bridge.app.getInfo()
       .then((result) => { if (result.ok) setAppInfo(result.value); else setAppInfoFailed(true) })
       .catch(() => setAppInfoFailed(true))
 
     const autoOpenParam = new URLSearchParams(window.location.search).get('autoOpen')
     if (autoOpenParam) {
+      let openTimeout: number | undefined
       try {
         const autoOpen = JSON.parse(autoOpenParam) as { workspace: Workspace; entries: WorkspaceEntry[]; openFile?: string }
         setWorkspace(autoOpen.workspace)
@@ -62,30 +69,46 @@ export function App() {
         setTreeVersion((v) => v + 1)
         if (autoOpen.openFile) {
           const fileToOpen = autoOpen.openFile
-          setTimeout(() => { handleFileOpen(fileToOpen) }, 1000)
+          openTimeout = window.setTimeout(() => {
+            if (isCurrent()) handleFileOpen(fileToOpen)
+          }, 1000)
         }
       } catch { /* ignore */ }
       window.history.replaceState({}, '', window.location.pathname)
+      return () => {
+        if (openTimeout !== undefined) window.clearTimeout(openTimeout)
+        if (sessionRestoreOperationId.current === currentRestoreOperation) sessionRestoreOperationId.current += 1
+      }
     } else {
       const timeout = window.setTimeout(() => { void (async () => {
         const current = await bridge.workspace.getCurrent()
-        if (!current.ok || !current.value) return
+        if (!isCurrent() || !current.ok || !current.value) return
         const listed = await bridge.workspace.listDirectory({ relativePath: '' })
+        if (!isCurrent()) return
         setWorkspace(current.value)
         if (listed.ok) {
           setEntries(listed.value)
           setTreeVersion((version) => version + 1)
         } else setError(listed.error.message)
         const session = await bridge.session.load()
+        if (!isCurrent()) return
         if (session.ok && session.value) {
           const tab = session.value.activeTab
           if (tab && listed.ok) {
-            const match = await findSessionFile(tab, listed.value, (relativePath) => bridge.workspace.listDirectory({ relativePath }))
-            if (match) setTimeout(() => { void openDocument(match) }, 500)
+            await scheduleSessionFileRestore(
+              tab,
+              listed.value,
+              (relativePath) => bridge.workspace.listDirectory({ relativePath }),
+              isCurrent,
+              (match) => { void openDocument(match) }
+            )
           }
         }
       })() }, bridge.runtime === 'electron' ? 100 : 0)
-      return () => window.clearTimeout(timeout)
+      return () => {
+        window.clearTimeout(timeout)
+        if (sessionRestoreOperationId.current === currentRestoreOperation) sessionRestoreOperationId.current += 1
+      }
     }
   }, [bridge])
 
@@ -150,6 +173,7 @@ export function App() {
         return
       }
       if (result.value) {
+        sessionRestoreOperationId.current += 1
         const listed = await bridge.workspace.listDirectory({ relativePath: '' })
         if (currentOperation !== operationId.current) return
         setWorkspace(result.value)

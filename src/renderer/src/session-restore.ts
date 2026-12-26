@@ -24,3 +24,18 @@ export async function findSessionFile(
 
   return null
 }
+
+export async function scheduleSessionFileRestore(
+  activeTab: string,
+  rootEntries: WorkspaceEntry[],
+  listDirectory: DirectoryLister,
+  isCurrent: () => boolean,
+  openFile: (entry: WorkspaceEntry) => void
+): Promise<void> {
+  const match = await findSessionFile(activeTab, rootEntries, listDirectory)
+  if (!match || !isCurrent()) return
+
+  setTimeout(() => {
+    if (isCurrent()) openFile(match)
+  }, 500)
+}
