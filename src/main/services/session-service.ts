@@ -49,7 +49,10 @@ export class SessionService {
         fontFamily: '',
         fontSize: 14
       }), 'utf-8')
-    } catch { /* no session file */ }
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return
+      throw error
+    }
   }
 
   get defaultState(): SessionState {

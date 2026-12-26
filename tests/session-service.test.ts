@@ -83,6 +83,18 @@ describe('SessionService', () => {
     expect(loaded!.openTabs).toHaveLength(0)
   })
 
+  it('does not fail when clearing without a session file', async () => {
+    const { svc } = await createService()
+    await expect(svc.clear()).resolves.toBeUndefined()
+  })
+
+  it('propagates write failures when clearing the session', async () => {
+    const { dir, svc } = await createService()
+    const { mkdir } = await import('node:fs/promises')
+    await mkdir(join(dir, '.kadris', 'session.json'), { recursive: true })
+    await expect(svc.clear()).rejects.toThrow()
+  })
+
   it('provides a default state', async () => {
     const { dir, svc } = await createService()
     const state = svc.defaultState
