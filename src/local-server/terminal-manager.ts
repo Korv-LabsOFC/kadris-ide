@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import type { IDisposable, IPty } from 'node-pty'
+import type { IDisposable, IPty, spawn as ptySpawn } from 'node-pty'
 import type { TerminalCreateInput, TerminalDataEvent, TerminalExitEvent, TerminalInfo } from '../shared/terminal-contracts'
 import { detectShell } from '../main/services/shell-detection'
 import type { WorkspaceService } from '../main/services/workspace-service'
@@ -10,18 +10,24 @@ interface TerminalSession {
   subscriptions: IDisposable[]
 }
 
+type PtyModule = { spawn: typeof ptySpawn }
+
 export class LocalTerminalManager {
   #session: TerminalSession | null = null
+  #createGeneration = 0
 
   constructor(
     private readonly workspaceService: WorkspaceService,
     private readonly emitData: (event: TerminalDataEvent) => void,
-    private readonly emitExit: (event: TerminalExitEvent) => void
+    private readonly emitExit: (event: TerminalExitEvent) => void,
+    private readonly loadPty: () => Promise<PtyModule> = () => import('node-pty')
   ) {}
 
   async create(input: TerminalCreateInput): Promise<TerminalInfo> {
-    this.closeAll()
-    const [{ spawn }, shell] = await Promise.all([import('node-pty'), detectShell()])
+    const createGeneration = ++this.#createGeneration
+    this.#closeCurrentSession()
+    const [{ spawn }, shell] = await Promise.all([this.loadPty(), detectShell()])
+    if (createGeneration !== this.#createGeneration) throw new Error('Terminal creation was superseded')
     const environment = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
     environment.TERM = 'xterm-256color'
     environment.COLORTERM = 'truecolor'
@@ -61,6 +67,11 @@ export class LocalTerminalManager {
   }
 
   closeAll(): void {
+    this.#createGeneration += 1
+    this.#closeCurrentSession()
+  }
+
+  #closeCurrentSession(): void {
     if (this.#session) this.#closeSession(this.#session)
   }
 
