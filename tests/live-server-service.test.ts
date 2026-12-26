@@ -30,6 +30,44 @@ describe('LiveServerService', () => {
     service.destroy()
   })
 
+  it('cancels startup when stopped during asynchronous path resolution', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'kadris-live-server-'))
+    temporaryPaths.push(directory)
+    const filePath = join(directory, 'index.html')
+    await writeFile(filePath, '<h1>Kadris</h1>')
+    const service = new LiveServerService()
+    const pendingStart = service.start(filePath, directory)
+
+    service.stop()
+
+    try {
+      await expect(pendingStart).rejects.toThrow('Live server start was cancelled')
+      expect(service.getStatus()).toEqual({ running: false, url: null, filePath: null })
+    } finally {
+      service.destroy()
+    }
+  })
+
+  it('keeps only the latest concurrent start active', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'kadris-live-server-'))
+    temporaryPaths.push(directory)
+    const firstFile = join(directory, 'first.html')
+    const secondFile = join(directory, 'second.html')
+    await writeFile(firstFile, '<h1>First</h1>')
+    await writeFile(secondFile, '<h1>Second</h1>')
+    const service = new LiveServerService()
+    const firstStart = service.start(firstFile, directory)
+    const secondStart = service.start(secondFile, directory)
+
+    try {
+      await expect(firstStart).rejects.toThrow('Live server start was cancelled')
+      await expect(secondStart).resolves.toBeUndefined()
+      expect(service.getStatus()).toMatchObject({ running: true, filePath: 'second.html' })
+    } finally {
+      service.destroy()
+    }
+  })
+
   it('rejects paths outside the served directory', async () => {
     const parent = await mkdtemp(join(tmpdir(), 'kadris-live-server-'))
     temporaryPaths.push(parent)
