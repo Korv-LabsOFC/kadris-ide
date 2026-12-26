@@ -33,6 +33,35 @@ describe('GitService', () => {
     expect(Array.isArray(status.files)).toBe(true)
   })
 
+  it('reports local ahead and remote behind counts when upstream diverges', async () => {
+    const dir = await createRepo()
+    const bare = await mkdtemp(join(tmpdir(), 'kadris-git-bare-'))
+    const remoteClone = await mkdtemp(join(tmpdir(), 'kadris-git-remote-'))
+    temporaryPaths.push(bare, remoteClone)
+    const { execFileSync } = await import('node:child_process')
+    execFileSync('git', ['init', '--bare', '--initial-branch=main', bare])
+    execFileSync('git', ['remote', 'add', 'origin', bare], { cwd: dir })
+    execFileSync('git', ['push', '--set-upstream', 'origin', 'main'], { cwd: dir, stdio: 'ignore' })
+    execFileSync('git', ['clone', bare, remoteClone], { stdio: 'ignore' })
+    execFileSync('git', ['config', 'user.email', 'remote@test.com'], { cwd: remoteClone })
+    execFileSync('git', ['config', 'user.name', 'Remote Test'], { cwd: remoteClone })
+    await writeFile(join(remoteClone, 'remote-one.txt'), 'one')
+    execFileSync('git', ['add', 'remote-one.txt'], { cwd: remoteClone })
+    execFileSync('git', ['commit', '-m', 'remote one'], { cwd: remoteClone, stdio: 'ignore' })
+    await writeFile(join(remoteClone, 'remote-two.txt'), 'two')
+    execFileSync('git', ['add', 'remote-two.txt'], { cwd: remoteClone })
+    execFileSync('git', ['commit', '-m', 'remote two'], { cwd: remoteClone, stdio: 'ignore' })
+    execFileSync('git', ['push', 'origin', 'main'], { cwd: remoteClone, stdio: 'ignore' })
+    execFileSync('git', ['fetch', 'origin'], { cwd: dir, stdio: 'ignore' })
+    await writeFile(join(dir, 'local.txt'), 'local')
+    execFileSync('git', ['add', 'local.txt'], { cwd: dir })
+    execFileSync('git', ['commit', '-m', 'local one'], { cwd: dir, stdio: 'ignore' })
+
+    const status = await (await createGitService(dir))!.status()
+    expect(status.ahead).toBe(1)
+    expect(status.behind).toBe(2)
+  })
+
   it('returns status of a clean repo', async () => {
     const dir = await createRepo()
     const svc = (await createGitService(dir))!
