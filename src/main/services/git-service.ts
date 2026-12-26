@@ -34,8 +34,8 @@ export class GitService {
       this.#run('rev-list', ['--count', '--left-right', '@{upstream}...HEAD']).catch(() => '0\t0')
     ])
     const currentBranch = branchOutput.trim()
-    const ahead = parseInt(trackingOutput.trim().split('\t')[0] ?? '0', 10)
-    const behind = parseInt(trackingOutput.trim().split('\t')[1] ?? '0', 10)
+    const behind = parseInt(trackingOutput.trim().split('\t')[0] ?? '0', 10)
+    const ahead = parseInt(trackingOutput.trim().split('\t')[1] ?? '0', 10)
     const files: GitStatus['files'] = []
     let hasUnstaged = false
 
