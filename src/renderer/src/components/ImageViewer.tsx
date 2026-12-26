@@ -52,7 +52,6 @@ export default function ImageViewer({ dataUrl, fileName }: { dataUrl: string; fi
         `,
         backgroundSize: '16px 16px',
         backgroundPosition: '0 0, 0 8px, 8px -8px, -8px 0px',
-        background: '#181b22',
         backgroundColor: '#14161c',
       }}>
         <img
