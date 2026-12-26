@@ -32,6 +32,7 @@ export class PermissionService implements PermissionManager {
     return new Promise<boolean>((resolvePromise) => {
       const timer = setTimeout(() => {
         this.#pending.delete(id)
+        this.#resolvers.delete(id)
         this.#history.denied.push(request.action)
         resolvePromise(false)
       }, 120_000)
